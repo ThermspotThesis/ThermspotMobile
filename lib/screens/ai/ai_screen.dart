@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-class AiScreen extends StatelessWidget {
-  const AiScreen({super.key});
+class AiScreenPlaceholder extends StatelessWidget {
+  const AiScreenPlaceholder({super.key});
 
   @override
   Widget build(BuildContext context) {

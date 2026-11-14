@@ -1,11 +1,16 @@
+//file for switching between 4 screens
+//monitor, heatmap, AI and settings
+
+//sharing alarm threshold between monitor and settings
 
 import 'package:flutter/material.dart';
-import '../../widgets/main_navigation.dart';
 
 import '../screens/monitor/monitor_screen.dart';
 import '../screens/ai/ai_screen.dart';
 import '../screens/settings/settings_screen.dart';
 
+//stateful - smth can change while app is running
+//this case: selectedIndex and alarmThreshold
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
 
@@ -14,35 +19,38 @@ class MainNavigation extends StatefulWidget {
 }
 
 class _MainNavigationState extends State<MainNavigation> {
-  int selectedIndex = 0;
+  int selectedIndexTab = 0;
   //shared threshold, stored in parent widget
-  double alarmThreshold = 85.0;
+  double maximumAllowedTemperature = 85.0;
 
-  //update state to newValue, so engineers can use the slider for change
-  void updateAlarmThreshold(double newValue) {
+  //update alarm threshold used by monitor and settings
+  void updateMaximumAllowedTemperature(double newValue) {
     setState(() {
-      alarmThreshold = newValue;
+      maximumAllowedTemperature = newValue;
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final screens = [
-      MonitorScreen(alarmThreshold: alarmThreshold,), //
+      MonitorScreen(temperatureMaximumLimit: maximumAllowedTemperature,),
       const HeatmapPlaceholder(),
-      const AiScreen(),
-      SettingsScreen(alarmThreshold: alarmThreshold,
-        onThresholdChanged: updateAlarmThreshold,), //
+      const AiScreenPlaceholder(),
+      SettingsScreen(alarmThreshold: maximumAllowedTemperature,
+        onThresholdChanged: updateMaximumAllowedTemperature,),
     ];
 
     return Scaffold(
-      body: screens[selectedIndex],
+      body: IndexedStack(
+        index: selectedIndexTab,
+        children: screens,
+      ),
 
       bottomNavigationBar: NavigationBar(
-        selectedIndex: selectedIndex,
+        selectedIndex: selectedIndexTab,
         onDestinationSelected: (index) {
           setState(() {
-            selectedIndex = index;
+            selectedIndexTab = index;
           });
         },
         destinations: const [
@@ -81,4 +89,3 @@ class HeatmapPlaceholder extends StatelessWidget {
     );
   }
 }
-

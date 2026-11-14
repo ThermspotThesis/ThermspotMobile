@@ -8,11 +8,15 @@ class ThermalMeasurement {
   final double internal;
   final DateTime timestamp;
 
+  //individ sensors temp for heatmap
+  final List<double> sensorValues;
+
   ThermalMeasurement({
     required this.average,
     required this.maximum,
     required this.internal,
     required this.timestamp,
+    this.sensorValues = const[],
   });
 }
 

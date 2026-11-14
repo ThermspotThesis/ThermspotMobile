@@ -1,61 +1,166 @@
+//monitor/graph tab
 
-import 'dart:async';
-import 'dart:math';
+import 'dart:async'; //StreamSubscription to listen to measurements
+import 'dart:math'; // use max() to find highest temperature & graph drawing
 
-import 'package:flutter/material.dart';
-import '../../services/mock_thermal_service.dart';
+import 'package:flutter/material.dart'; //provides flutter widgets
+import '../../services/mock_thermal_service.dart'; //simulated measurements
+import '../../services/esp32_ble_service.dart'; // BLE scanning
 
+//stateful - widget that manages changing state and rebuild when it changes
 class MonitorScreen extends StatefulWidget {
-  final double alarmThreshold;
+  final double temperatureMaximumLimit; //passed from MainNavigation
 
-  const MonitorScreen({super.key,
-  required this.alarmThreshold});
+  const MonitorScreen({
+    super.key,
+    required this.temperatureMaximumLimit,
+  });
 
   @override
   State<MonitorScreen> createState() => _MonitorScreenState();
 }
 
 class _MonitorScreenState extends State<MonitorScreen> {
-  final MockThermalService _service = MockThermalService();
 
-  StreamSubscription<ThermalMeasurement>? _subscription;
+  //simulates temperatures
+  final MockThermalService _mockService = MockThermalService();
+  // data coming from ESP32
+  final Esp32BleService _bleService = Esp32BleService();
 
+  //delivers data over a time
+  StreamSubscription<ThermalMeasurement>? _mockThermalSubscription;
+  StreamSubscription<List<double>>? _bleSubscription;
+
+  // holds the latest measurement, incl average, max and internal temp
   ThermalMeasurement? _currentMeasurement;
+  // temporarily stored values used to draw the graph
+  final List<double> _historyOfRecentTemperatures = [];
 
-  final List<double> _history = [];
+  static const _maxHistoryLength = 20;
 
+  // bluetooth flags
+  bool _usingBluetooth = false;
+  bool _connectingToBluetooth = false;
+
+  //initState - flutter lifecycle method
   @override
   void initState() {
     super.initState();
 
-    _subscription = _service.measurements.listen((measurement) {
-      if (!mounted) return;
-
-      setState(() {
-        _currentMeasurement = measurement;
-
-        _history.add(measurement.maximum);
-
-        // Keep the latest 20 values
-        if (_history.length > 20) {
-          _history.removeAt(0);
-        }
-      });
+    //use simulated data when bluetooth is not chosen
+    _mockThermalSubscription = _mockService.measurements.listen((temperatureMeasurement) {
+      if (!_usingBluetooth) {
+        _updateCurrentTemperatureMeasurement(temperatureMeasurement);
+      }
     });
-
-    _service.start();
+    _mockService.start();
   }
 
+  void _updateCurrentTemperatureMeasurement(ThermalMeasurement measurement) {
+    if (!mounted) return;
+
+    // when widget needs to rebuild
+    setState(() {
+      _currentMeasurement = measurement;
+      _historyOfRecentTemperatures.add(measurement.maximum);
+
+      if (_historyOfRecentTemperatures.length > _maxHistoryLength) {
+        _historyOfRecentTemperatures.removeAt(0);
+      }
+    });
+  }
+
+  // future - operation that will finish later
+  Future<void> _connectToEsp32ViaBluetooth() async {
+    if (_connectingToBluetooth) return;
+
+    setState(() {
+      _connectingToBluetooth = true;
+    });
+
+    try {
+      await _bleService.scanForThermspotDevice();
+
+      _bleSubscription = _bleService.temperatures.listen((temperatures) {
+        if (temperatures.isEmpty) return;
+
+        // reduce - add all values together
+        final temperatureAverage =
+            temperatures.reduce((a, b) => a + b) / temperatures.length;
+        final temperatureMaximum = temperatures.reduce(max); //find the highest
+
+        _updateCurrentTemperatureMeasurement(
+          ThermalMeasurement(
+            average: temperatureAverage,
+            maximum: temperatureMaximum,
+            //internal temp is not available from bluetooth
+            internal: 0.0,
+            timestamp: DateTime.now(),
+          ),
+        );
+      });
+
+      await _bleService.connectToThermspotDevice();
+
+      if (!mounted) return; //checks if monitor still exists
+
+      setState(() {
+        _usingBluetooth = true;
+        //clear simulated values before bluetooth measurements
+        _historyOfRecentTemperatures.clear();
+      });
+
+    } catch (error) {
+      debugPrint('Bluetooth error: $error');
+
+      await _bleSubscription?.cancel();
+      _bleSubscription = null;
+      await _bleService.disconnectFromThermspotDevice();
+
+    } finally {
+      if (mounted) {
+        setState(() {
+          //allow another connection attempt
+          _connectingToBluetooth = false;
+        });
+      }
+    }
+  }
+
+  // Disconnect and return to simulation
+  Future<void> _disconnectEsp32FromBluetooth() async {
+    await _bleSubscription?.cancel();
+    _bleSubscription = null; //ready to hold new connection
+
+    await _bleService.disconnectFromThermspotDevice();
+
+    if (!mounted) return;
+
+    setState(() {
+      _usingBluetooth = false;
+      _historyOfRecentTemperatures.clear();
+      _currentMeasurement = null;
+    });
+  }
+
+  //flutter lifecycle method, like initState()
   @override
   void dispose() {
-    _subscription?.cancel();
-    _service.dispose();
+    _mockThermalSubscription?.cancel();
+    _bleSubscription?.cancel();
+
+    _mockService.dispose();
+    _bleService.dispose();
+
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final measurement = _currentMeasurement;
+    final bluetoothSwitch = _connectingToBluetooth
+        ? null
+        : (_usingBluetooth ? _disconnectEsp32FromBluetooth : _connectToEsp32ViaBluetooth);
 
     return Scaffold(
       appBar: AppBar(
@@ -63,6 +168,14 @@ class _MonitorScreenState extends State<MonitorScreen> {
           'Live monitoring',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
+        actions: [
+          IconButton(
+            icon: Icon(
+              _usingBluetooth ? Icons.bluetooth_connected : Icons.bluetooth,
+            ),
+            onPressed: bluetoothSwitch,
+          ),
+        ],
       ),
 
       body: measurement == null
@@ -70,19 +183,21 @@ class _MonitorScreenState extends State<MonitorScreen> {
           : ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          // Simulated connection status
-          const Card(
+          // Connection status card
+          Card(
             child: Padding(
-              padding: EdgeInsets.all(16),
+              padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
                   Icon(
                     Icons.circle,
-                    color: Colors.green,
+                    color: _usingBluetooth ? Colors.blue : Colors.green,
                     size: 10,
                   ),
-                  SizedBox(width: 8),
-                  Text('Connected (simulation)'),
+                  const SizedBox(width: 8),
+                  Text(
+                    _usingBluetooth ? 'Connected (Bluetooth)' : 'Simulation mode',
+                  ),
                 ],
               ),
             ),
@@ -93,7 +208,7 @@ class _MonitorScreenState extends State<MonitorScreen> {
           // Temperature cards
           Row(
             children: [
-              Expanded(
+              Expanded( //expanded - take up available space inside a row
                 child: _temperatureCard(
                   'Average',
                   measurement.average,
@@ -108,7 +223,7 @@ class _MonitorScreenState extends State<MonitorScreen> {
               Expanded(
                 child: _temperatureCard(
                   'Internal',
-                  measurement.internal,
+                  _usingBluetooth ? null : measurement.internal,
                 ),
               ),
             ],
@@ -116,13 +231,12 @@ class _MonitorScreenState extends State<MonitorScreen> {
 
           const SizedBox(height: 20),
 
-          // Graph
+          // Temperature history graph
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
-                crossAxisAlignment:
-                CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
                     'Temperature history',
@@ -134,9 +248,11 @@ class _MonitorScreenState extends State<MonitorScreen> {
 
                   const SizedBox(height: 6),
 
-                  const Text(
-                    'Simulated data · updates every 2 seconds',
-                    style: TextStyle(
+                  Text(
+                    _usingBluetooth
+                        ? 'Live data from ESP32'
+                        : 'Simulated data - updates every 2 seconds',
+                    style: const TextStyle(
                       fontSize: 12,
                       color: Colors.grey,
                     ),
@@ -149,8 +265,8 @@ class _MonitorScreenState extends State<MonitorScreen> {
                     width: double.infinity,
                     child: CustomPaint(
                       painter: ThermalGraphPainter(
-                        values: List.of(_history),
-                        threshold: widget.alarmThreshold,
+                        temperatureValues: List.of(_historyOfRecentTemperatures),
+                        threshold: widget.temperatureMaximumLimit,
                       ),
                     ),
                   ),
@@ -161,8 +277,8 @@ class _MonitorScreenState extends State<MonitorScreen> {
 
           const SizedBox(height: 16),
 
-          // Dynamic threshold warning
-          if (measurement.maximum > widget.alarmThreshold)
+          // Temperature warning
+          if (measurement.maximum > widget.temperatureMaximumLimit)
             Card(
               color: const Color(0xFFFFEEEE),
               child: Padding(
@@ -173,13 +289,10 @@ class _MonitorScreenState extends State<MonitorScreen> {
                       Icons.warning_amber,
                       color: Colors.red,
                     ),
-
                     const SizedBox(width: 12),
-
                     Expanded(
                       child: Column(
-                        crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
                             'Temperature threshold exceeded',
@@ -187,9 +300,7 @@ class _MonitorScreenState extends State<MonitorScreen> {
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-
                           const SizedBox(height: 4),
-
                           Text(
                             'Max: ${measurement.maximum.toStringAsFixed(1)} °C',
                           ),
@@ -221,7 +332,7 @@ class _MonitorScreenState extends State<MonitorScreen> {
     );
   }
 
-  Widget _temperatureCard(String title, double value) {
+  Widget _temperatureCard(String title, double? value) {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 3),
       child: Padding(
@@ -238,19 +349,15 @@ class _MonitorScreenState extends State<MonitorScreen> {
                 color: Colors.grey,
               ),
             ),
-
             const SizedBox(height: 8),
-
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                '${value.toStringAsFixed(1)} °C',
+                value == null ? 'N/A' : '${value.toStringAsFixed(1)} °C',
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
-                  color: title == 'Max'
-                      ? Colors.orange
-                      : Colors.black,
+                  color: title == 'Max' ? Colors.orange : Colors.black,
                 ),
               ),
             ),
@@ -262,38 +369,37 @@ class _MonitorScreenState extends State<MonitorScreen> {
 }
 
 class ThermalGraphPainter extends CustomPainter {
-  final List<double> values;
+  final List<double> temperatureValues;
   final double threshold;
 
   ThermalGraphPainter({
-    required this.values,
+    required this.temperatureValues,
     required this.threshold,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (values.isEmpty) return;
+    if (temperatureValues.isEmpty) return;
 
-    const minTemp = 20.0;
-    const maxTemp = 100.0;
+    const minTemp = 0.0;
+    const maxTemp = 400.0;
 
     double getY(double temperature) {
       return size.height -
-          ((temperature - minTemp) /
-              (maxTemp - minTemp)) *
+          ((temperature - minTemp) / (maxTemp - minTemp)) *
               size.height;
     }
 
-    final graphPaint = Paint()
-      ..color = Colors.cyan
-      ..strokeWidth = 3
-      ..style = PaintingStyle.stroke;
+    final graphPaint = Paint();
+      graphPaint.color = Colors.cyan;
+      graphPaint.strokeWidth = 3;
+      graphPaint.style = PaintingStyle.stroke;
 
     final alarmPaint = Paint()
       ..color = Colors.red
       ..strokeWidth = 1;
 
-    // Alarm threshold line
+    // drawing Alarm threshold line
     final alarmY = getY(threshold);
 
     for (double x = 0; x < size.width; x += 12) {
@@ -304,14 +410,14 @@ class ThermalGraphPainter extends CustomPainter {
       );
     }
 
-    // Graph line
+    //drawing the temperature history line
+    //path - sequence of connected drawing commands
     final path = Path();
 
-    for (int i = 0; i < values.length; i++) {
-      // Use 20 fixed positions so the graph grows
-      // across the screen as measurements arrive.
-      final x = i * size.width / 19;
-      final y = getY(values[i]);
+    //spread measurements across available graph width
+    for (int i = 0; i < temperatureValues.length; i++) {
+      final x = temperatureValues.length == 1 ? 0.0 : i*size.width / (temperatureValues.length - 1);
+      final y = getY(temperatureValues[i]);
 
       if (i == 0) {
         path.moveTo(x, y);

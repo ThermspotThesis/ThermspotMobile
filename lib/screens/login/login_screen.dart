@@ -10,10 +10,7 @@ class LoginScreen extends StatelessWidget {
     return Scaffold(
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 24,
-            vertical: 24,
-          ),
+          padding: const EdgeInsets.all(24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -28,7 +25,7 @@ class LoginScreen extends StatelessWidget {
 
               const Spacer(),
 
-              // Welcome section
+              //welcome section
               const Text(
                 'Welcome back',
                 style: TextStyle(
@@ -115,11 +112,13 @@ class LoginScreen extends StatelessWidget {
 
               const SizedBox(height: 16),
 
+              //sign in
               SizedBox(
                 width: double.infinity,
                 height: 54,
                 child: FilledButton(
                   onPressed: () {
+                    //no authentication implemented yet
                     Navigator.pushReplacement(
                       context,
                       MaterialPageRoute(

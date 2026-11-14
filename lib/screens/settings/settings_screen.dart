@@ -44,9 +44,10 @@ class SettingsScreen extends StatelessWidget {
 
                 Column(
                   children: [
+                    //slider
                     ListTile(
                       leading: const Icon(Icons.warning_amber),
-                      title: const Text('Alarm threshold.'),
+                      //title: const Text('Alarm threshold.'),
                       trailing: Text(
                         '${alarmThreshold.toStringAsFixed(0)} °C',
                       ),
@@ -64,7 +65,7 @@ class SettingsScreen extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.gradient),
                   title: const Text('Heatmap range'),
-                  trailing: const Text('22 – 96 °C'),
+                  trailing: const Text('0 – 400 °C'),
                 ),
               ],
             ),
