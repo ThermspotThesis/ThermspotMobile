@@ -6,8 +6,9 @@
 import 'package:flutter/material.dart';
 
 import '../screens/monitor/monitor_screen.dart';
-import '../screens/ai/ai_screen.dart';
+//import '../screens/ai/ai_screen.dart';
 import '../screens/settings/settings_screen.dart';
+import '../screens/heatmap/heatmap_screen.dart';
 
 //stateful - smth can change while app is running
 //this case: selectedIndex and alarmThreshold
@@ -34,7 +35,7 @@ class _MainNavigationState extends State<MainNavigation> {
   Widget build(BuildContext context) {
     final screens = [
       MonitorScreen(temperatureMaximumLimit: maximumAllowedTemperature,),
-      const HeatmapPlaceholder(),
+      const HeatmapScreen(),
       const AiScreenPlaceholder(),
       SettingsScreen(alarmThreshold: maximumAllowedTemperature,
         onThresholdChanged: updateMaximumAllowedTemperature,),
@@ -85,6 +86,20 @@ class HeatmapPlaceholder extends StatelessWidget {
       appBar: AppBar(title: const Text('Thermal analysis')),
       body: const Center(
         child: Text('Heatmap coming soon'),
+      ),
+    );
+  }
+}
+
+class AiScreenPlaceholder extends StatelessWidget {
+  const AiScreenPlaceholder({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('AI analysis')),
+      body: const Center(
+        child: Text('AI coming soon'),
       ),
     );
   }
