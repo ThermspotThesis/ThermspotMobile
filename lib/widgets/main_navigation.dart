@@ -9,6 +9,8 @@ import '../screens/monitor/monitor_screen.dart';
 //import '../screens/ai/ai_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../screens/heatmap/heatmap_screen.dart';
+//import '../services/mock_thermal_service.dart';
+//import '../services/esp32_ble_service.dart';
 
 //stateful - smth can change while app is running
 //this case: selectedIndex and alarmThreshold
@@ -23,6 +25,10 @@ class _MainNavigationState extends State<MainNavigation> {
   int selectedIndexTab = 0;
   //shared threshold, stored in parent widget
   double maximumAllowedTemperature = 85.0;
+  // One BLE connection shared by Monitor and Heatmap.
+  //final Esp32BleService _bleService = Esp32BleService();
+  // Shared Bluetooth connection status.
+  //final ValueNotifier<bool> _connected = ValueNotifier(false);
 
   //update alarm threshold used by monitor and settings
   void updateMaximumAllowedTemperature(double newValue) {
@@ -34,9 +40,17 @@ class _MainNavigationState extends State<MainNavigation> {
   @override
   Widget build(BuildContext context) {
     final screens = [
-      MonitorScreen(temperatureMaximumLimit: maximumAllowedTemperature,),
-      const HeatmapScreen(),
+      MonitorScreen(
+        temperatureMaximumLimit: maximumAllowedTemperature,
+        //bleService: _bleService,
+        //connected: _connected
+      ),
+      HeatmapScreen(
+        //temperatures: _bleService.temperatures,
+        //connected: _connected,
+      ),
       const AiScreenPlaceholder(),
+
       SettingsScreen(alarmThreshold: maximumAllowedTemperature,
         onThresholdChanged: updateMaximumAllowedTemperature,),
     ];
@@ -72,20 +86,6 @@ class _MainNavigationState extends State<MainNavigation> {
             label: 'Settings',
           ),
         ],
-      ),
-    );
-  }
-}
-
-class HeatmapPlaceholder extends StatelessWidget {
-  const HeatmapPlaceholder({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Thermal analysis')),
-      body: const Center(
-        child: Text('Heatmap coming soon'),
       ),
     );
   }

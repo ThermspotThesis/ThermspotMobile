@@ -44,16 +44,25 @@ class MockThermalService {
   void _generateMeasurement() {
     if (_controller.isClosed) return;
 
-    //simulated temperatures
-    final average = 65 + _random.nextDouble() * 10;
-    final maximum = 78 + _random.nextDouble() * 18;
-    final internal = 22 + _random.nextDouble() * 3;
+    // Generate simulated temperatures for all 128 sensors.
+    final List<double> sensorValues = List.generate(
+      128,
+          (index) => 2.0 * index + 100.0 + _random.nextDouble() * 5,
+    );
+
+    final double sum = sensorValues.reduce((a, b) => a + b);
+    final double average = sum / sensorValues.length;
+
+    final double maximum = sensorValues.reduce((a, b) => max(a, b));
+
+    final double internal = 22 + _random.nextDouble() * 3;
 
     final measurement = ThermalMeasurement(
       average: average,
       maximum: maximum,
       internal: internal,
       timestamp: DateTime.now(),
+      sensorValues: sensorValues,
     );
 
     _controller.add(measurement);
