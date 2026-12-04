@@ -1,14 +1,13 @@
 //file for switching between 4 screens
 //monitor, heatmap, AI and settings
 
-//sharing alarm threshold between monitor and settings
-
 import 'package:flutter/material.dart';
 
 import '../screens/monitor/monitor_screen.dart';
 //import '../screens/ai/ai_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../screens/heatmap/heatmap_screen.dart';
+import '../services/esp32_ble_service.dart';
 //import '../services/mock_thermal_service.dart';
 //import '../services/esp32_ble_service.dart';
 
@@ -16,6 +15,7 @@ import '../screens/heatmap/heatmap_screen.dart';
 //this case: selectedIndex and alarmThreshold
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
+
 
   @override
   State<MainNavigation> createState() => _MainNavigationState();
@@ -25,8 +25,8 @@ class _MainNavigationState extends State<MainNavigation> {
   int selectedIndexTab = 0;
   //shared threshold, stored in parent widget
   double maximumAllowedTemperature = 85.0;
-  // One BLE connection shared by Monitor and Heatmap.
-  //final Esp32BleService _bleService = Esp32BleService();
+  //1 BLE connection shared by Monitor and Heatmap.
+  final Esp32BleService bleService = Esp32BleService();
   // Shared Bluetooth connection status.
   //final ValueNotifier<bool> _connected = ValueNotifier(false);
 
@@ -38,15 +38,21 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 
   @override
+  void dispose(){
+    bleService.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final screens = [
       MonitorScreen(
         temperatureMaximumLimit: maximumAllowedTemperature,
-        //bleService: _bleService,
+        bleService: bleService,
         //connected: _connected
       ),
       HeatmapScreen(
-        //temperatures: _bleService.temperatures,
+        temperatures: bleService.temperatures,
         //connected: _connected,
       ),
       const AiScreenPlaceholder(),

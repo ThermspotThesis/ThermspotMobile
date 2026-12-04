@@ -4,21 +4,39 @@ import 'package:flutter/material.dart'; // for scaffold, text, column,
 import 'package:flutter/foundation.dart'; //comparing
 
 class HeatmapScreen extends StatelessWidget {
-  const HeatmapScreen({super.key});
+  //complete temperature frames
+  final Stream<List<double>> temperatures;
+
+  const HeatmapScreen({super.key,
+  required this.temperatures});
 
   @override
   Widget build(BuildContext context) {
-    // Temporary test temperatures for visualisation.
-    final List<double> sensorTemperatures = List.generate(
-      128,
-          (index) => 2.0 * index + 100.0,
-    );
-
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Thermal representation'),
+        title: const Text('Thermal analysis'),
       ),
-      body: buildHeatmap(sensorTemperatures),
+
+      // Listen to incoming thermal measurement frames.
+      body: StreamBuilder<List<double>>(
+        stream: temperatures,
+        builder: (context, snapshot) {
+
+          //retrieve the latest received temperature frame
+          final sensorTemperatures = snapshot.data;
+
+          //wait until a complete frame is available
+          if (sensorTemperatures == null ||
+              sensorTemperatures.length != 128) {
+            return const Center(
+              child: Text('Waiting for thermal measurements'),
+            );
+          }
+
+          //display the heatmap using the received temperatures
+          return buildHeatmap(sensorTemperatures);
+        },
+      ),
     );
   }
 
@@ -44,7 +62,7 @@ class HeatmapScreen extends StatelessWidget {
 
         const SizedBox(height: 20),
 
-        const Text('128 sensors · Test data'),
+        const Text('128 sensors · Bluetooth data'),
 
         const SizedBox(height: 20),
 

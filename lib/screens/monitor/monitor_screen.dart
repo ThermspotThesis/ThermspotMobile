@@ -10,7 +10,7 @@ class MonitorScreen extends StatefulWidget {
   final double temperatureMaximumLimit;
 
   // Bluetooth service shared through MainNavigation.
-  //final Esp32BleService bleService;
+  final Esp32BleService bleService;
 
   // Shared Bluetooth connection status.
   //final ValueNotifier<bool> connected;
@@ -18,7 +18,7 @@ class MonitorScreen extends StatefulWidget {
   const MonitorScreen({
     super.key,
     required this.temperatureMaximumLimit,
-    //required this.bleService,
+    required this.bleService,
     //required this.connected,
   });
 
@@ -28,10 +28,8 @@ class MonitorScreen extends StatefulWidget {
 
 class _MonitorScreenState extends State<MonitorScreen> {
 
-  // Access the shared Bluetooth service.
-  //Esp32BleService get _bleService => widget.bleService;
-  // Bluetooth service owned by MonitorScreen.
-  final Esp32BleService _bleService = Esp32BleService();
+  //access the shared ble service
+  Esp32BleService get _bleService => widget.bleService;
 
   StreamSubscription<List<double>>? _bleSubscription;
 
@@ -140,7 +138,7 @@ class _MonitorScreenState extends State<MonitorScreen> {
 
   @override
   void dispose() {
-    //stop listen to income temperature frames
+    //cancel only own subscription
     _bleSubscription?.cancel();
 
     //dispose bluetooth resources
