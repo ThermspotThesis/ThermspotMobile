@@ -6,9 +6,13 @@ import 'package:flutter/foundation.dart'; //comparing
 class HeatmapScreen extends StatelessWidget {
   //complete temperature frames
   final Stream<List<double>> temperatures;
+  //bluetooth connection state
+  final ValueListenable<bool> isConnectedToBluetooth;
 
   const HeatmapScreen({super.key,
-  required this.temperatures}
+  required this.temperatures,
+    required
+  this.isConnectedToBluetooth}
   );
 
   @override
@@ -18,53 +22,63 @@ class HeatmapScreen extends StatelessWidget {
         title: const Text('Thermal analysis'),
       ),
 
+      //listen to changes in BLE connection
+      body: ValueListenableBuilder<bool>(
+          valueListenable: isConnectedToBluetooth,
+          builder: (context, connected, child){
+        //when disconnected
+            if(!connected){
+          return buildHeatmap(null);
+    }
       // Listen to incoming thermal measurement frames.
-      body: StreamBuilder<List<double>>(
+      return StreamBuilder<List<double>>(
         stream: temperatures,
         builder: (context, snapshot) {
-
           //retrieve the latest received temperature frame
           final sensorTemperatures = snapshot.data;
 
           //wait until a complete frame is available
           if (sensorTemperatures == null ||
               sensorTemperatures.length != 128) {
-            return const Center(
-              child: Text('Waiting for thermal measurements'),
-            );
+            return buildHeatmap(null);
           }
 
           //display the heatmap using the received temperatures
           return buildHeatmap(sensorTemperatures);
+            },
+          );
         },
       ),
     );
   }
 
   // Build the heatmap using the latest temperature frame
-  Widget buildHeatmap(List<double> sensorTemperatures) {
+  Widget buildHeatmap(List<double>? sensorTemperatures) {
 
     // 1) temperature statistics:
-    final double minimumTemperature =
-    sensorTemperatures.reduce(math.min);
+    final double? minimumTemperature =
+    sensorTemperatures?.reduce(math.min);
 
-    final double maximumTemperature =
-    sensorTemperatures.reduce(math.max);
+    final double? maximumTemperature =
+    sensorTemperatures?.reduce(math.max);
 
-    final double averageTemperature =
+    final double? averageTemperature = sensorTemperatures == null ? null :
         sensorTemperatures.reduce((a, b) => a + b) /
             sensorTemperatures.length;
 
     // 2) hotspot and temperature difference
-    final int hottestSensorIndex = sensorTemperatures.indexOf(maximumTemperature);
-    final double temperatureDifference = maximumTemperature - minimumTemperature;
+    final int? hottestSensorIndex = maximumTemperature == null ? null :sensorTemperatures?.indexOf(maximumTemperature);
+    final double? temperatureDifference = maximumTemperature == null
+    || minimumTemperature == null ? null : maximumTemperature - minimumTemperature;
 
     // 3) automatic colour scale
     //minimum scale range of 0.5 degree
     //protect from 0-division and small range
-    final double scaleMaximum = math.max(
+    final double scaleMinimum = minimumTemperature ?? 0.0;
+    final double scaleMaximum = maximumTemperature == null ? 300 :
+    math.max(
       maximumTemperature,
-      minimumTemperature + 0.5,
+      scaleMinimum + 0.5,
     );
 
     //heatmap user interface
@@ -75,7 +89,10 @@ class HeatmapScreen extends StatelessWidget {
 
         const SizedBox(height: 20),
 
-        const Text('128 sensors · Bluetooth data'),
+        Text(
+          sensorTemperatures == null ? 'Connect via Bluetooth' :
+            '128 sensors · Bluetooth data',
+        ),
 
         const SizedBox(height: 20),
 
@@ -85,17 +102,18 @@ class HeatmapScreen extends StatelessWidget {
           child: CustomPaint(
             painter: HeatmapPainter(
               sensorTemperatures,
-              minimumTemperature,
+              scaleMinimum,
               scaleMaximum,
             ),
           ),
         ),
 
-        // Temperature colour legend.
+        //temperature colour legend
         Container(
           height: 15,
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
+          decoration: BoxDecoration(
+            color: Colors.grey.shade300,
+            gradient: sensorTemperatures == null ? null :LinearGradient(
               colors: HeatmapPainter.temperatureColors,
             ),
           ),
@@ -104,7 +122,7 @@ class HeatmapScreen extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text('${minimumTemperature.toStringAsFixed(1)}°C'),
+            Text('${scaleMinimum.toStringAsFixed(1)}°C'),
             Text('${scaleMaximum.toStringAsFixed(1)}°C'),
           ],
         ),
@@ -132,8 +150,12 @@ class HeatmapScreen extends StatelessWidget {
             Column(
               children: [
                 const Text('Hottest spot'),
-                Text('#${hottestSensorIndex + 1}'),
-                Text('${maximumTemperature.toStringAsFixed(1)}°C'),
+                Text(
+                  hottestSensorIndex == null ? '-' :
+                    '#${hottestSensorIndex + 1}'),
+                Text(
+                  maximumTemperature == null ? '-' :
+                    '${maximumTemperature.toStringAsFixed(1)}°C'),
               ],
             ),
           ],
@@ -143,11 +165,11 @@ class HeatmapScreen extends StatelessWidget {
   }
 
   //display an individual temperature statisti
-  Widget _stat(String label, double value) {
+  Widget _stat(String label, double? value) {
     return Column(
       children: [
         Text(label),
-        Text('${value.toStringAsFixed(1)}°C'),
+        Text(value == null ? '-' :'${value.toStringAsFixed(1)}°C'),
       ],
     );
   }
@@ -157,7 +179,8 @@ class HeatmapPainter extends CustomPainter {
   // 1) input data
 
   //temperature values for all 128 sensors
-  final List<double> sensorTemperatures;
+  //null to be able to see heatmap without ble connection
+  final List<double>? sensorTemperatures;
 
   // Lower and upper boundaries of the colour scale.
   final double minScaleTemperature;
@@ -324,11 +347,16 @@ class HeatmapPainter extends CustomPainter {
           final int sensorID = group * sensorsPerGroup + cornerSensorPattern[row][column];
           //convert sensor id to a list index
           final int sensorIndex = sensorID - 1;
-          //retrieve temp of current sensor
-          final double temperature = sensorTemperatures[sensorIndex];
 
-          //convert temp into corresponding colour
-          sensorPaint.color = getTemperatureColor(temperature);
+          if(sensorTemperatures == null){
+            sensorPaint.color = Colors.grey.shade400;
+          } else{
+            //retrieve temp of current sensor
+            final double temperature = sensorTemperatures![sensorIndex];
+
+            //convert temp into corresponding colour
+            sensorPaint.color = getTemperatureColor(temperature);
+          }
 
           //half the sensor size centers rectangle at
           // calculated sensor coordinates
@@ -337,12 +365,13 @@ class HeatmapPainter extends CustomPainter {
               sensorSize, sensorSize),
               sensorPaint);
 
-          drawSensorLabel(
-            canvas,
-            sensorID,
-            sensorCenterX,
-            sensorCenterY,
-          );
+          // sensor numeration (testing)
+          // drawSensorLabel(
+          //   canvas,
+          //   sensorID,
+          //   sensorCenterX,
+          //   sensorCenterY,
+          // );
         }
       }
     }
@@ -372,21 +401,26 @@ class HeatmapPainter extends CustomPainter {
           //convert physical id to list index
           final int sensorIndex = sensorID - 1;
 
-          //retrive temp of current sensor
-          final double temperature = sensorTemperatures[sensorIndex];
-          //convert temp into corresponding colour
-          sensorPaint.color = getTemperatureColor(temperature);
+          if(sensorTemperatures == null){
+            sensorPaint.color = Colors.grey.shade400;
+          } else{
+            //retrive temp of current sensor
+            final double temperature = sensorTemperatures![sensorIndex];
+            //convert temp into corresponding colour
+            sensorPaint.color = getTemperatureColor(temperature);
+          }
 
           canvas.drawRect(
               Rect.fromLTWH(sensorCenterX - sensorSize /2, sensorCenterY - sensorSize/2, sensorSize, sensorSize),
               sensorPaint);
 
-          drawSensorLabel(
-            canvas,
-            sensorID,
-            sensorCenterX,
-            sensorCenterY,
-          );
+          // sensor numeration (testing)
+          // drawSensorLabel(
+          //   canvas,
+          //   sensorID,
+          //   sensorCenterX,
+          //   sensorCenterY,
+          // );
         }
       }
       //restore individual group transformation

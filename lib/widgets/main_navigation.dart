@@ -8,14 +8,12 @@ import '../screens/monitor/monitor_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../screens/heatmap/heatmap_screen.dart';
 import '../services/esp32_ble_service.dart';
-//import '../services/mock_thermal_service.dart';
 //import '../services/esp32_ble_service.dart';
 
 //stateful - smth can change while app is running
 //this case: selectedIndex and alarmThreshold
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
-
 
   @override
   State<MainNavigation> createState() => _MainNavigationState();
@@ -27,8 +25,6 @@ class _MainNavigationState extends State<MainNavigation> {
   double maximumAllowedTemperature = 85.0;
   //1 BLE connection shared by Monitor and Heatmap.
   final Esp32BleService bleService = Esp32BleService();
-  // Shared Bluetooth connection status.
-  //final ValueNotifier<bool> _connected = ValueNotifier(false);
 
   //update alarm threshold used by monitor and settings
   void updateMaximumAllowedTemperature(double newValue) {
@@ -49,11 +45,10 @@ class _MainNavigationState extends State<MainNavigation> {
       MonitorScreen(
         temperatureMaximumLimit: maximumAllowedTemperature,
         bleService: bleService,
-        //connected: _connected
       ),
       HeatmapScreen(
         temperatures: bleService.temperatures,
-        //connected: _connected,
+        isConnectedToBluetooth: bleService.isConnected,
       ),
       const AiScreenPlaceholder(),
 

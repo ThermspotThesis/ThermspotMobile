@@ -1,13 +1,13 @@
 
 import 'dart:async'; //stream
-import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'thermal_decoder.dart'; //decoder for esp32 packets
 
 class Esp32BleService {
   BluetoothDevice? _thermspotDevice;
   BluetoothCharacteristic? _temperatureCharacteristic;
-  //listeners for raw temperatures packets from esp32
+  //subscription to raw BLE temperature packets from ESP32.
   StreamSubscription<List<int>>? _temperaturePacketSubscription;
 
   static const String _temperatureCharacteristicUuid = 'b7d40002-6f3e-4a1c-9b52-7468726d7370';
@@ -18,12 +18,17 @@ class Esp32BleService {
   final StreamController<List<double>> _temperatureController =
   StreamController<List<double>>.broadcast();
 
+  //current connection state
+  final ValueNotifier<bool> _connectedToBluetooth = ValueNotifier<bool>(false);
+
+  ValueListenable<bool> get isConnected => _connectedToBluetooth;
+
   Stream<List<double>> get temperatures => _temperatureController.stream;
 
   Future<void> scanForThermspotDevice() async {
     _thermspotDevice = null;
 
-    // Listen for scan results
+    //listen for scan results
     final subscription = FlutterBluePlus.onScanResults.listen((results) {
       for (final result in results) {
         if (result.device.platformName == 'Thermspot-Demo') {
@@ -34,13 +39,13 @@ class Esp32BleService {
     });
 
     try {
-      // Start scanning
+      //start scanning
       await FlutterBluePlus.startScan(
         withNames: ['Thermspot-Demo'],
         timeout: const Duration(seconds: 15),
       );
 
-      // Wait until scanning stops
+      //wait until scanning stops
       await FlutterBluePlus.isScanning
           .where((val) => val == false)
           .first;
@@ -58,16 +63,18 @@ class Esp32BleService {
       throw StateError('thermspot device not found');
     }
 
-    // Connect to ESP32
+    //connect to ESP32
     await _thermspotDevice!.connect(license: License.nonprofit);
     debugPrint('Connected to Thermspot');
 
-    // Discover services and listen for temperatures
+    //discover services and listen for temperatures
     await discoverThermspotServices();
 
     //clear data from previous connections
     _decoder.reset();
     await listenToTemperatures();
+
+    _connectedToBluetooth.value = true;
   }
 
   Future<void> discoverThermspotServices() async {
@@ -76,7 +83,7 @@ class Esp32BleService {
       return;
     }
 
-    // Discover available Bluetooth services
+    //discover available Bluetooth services
     List<BluetoothService> services =
     await _thermspotDevice!.discoverServices();
 
@@ -103,31 +110,32 @@ class Esp32BleService {
       throw StateError('Temperature characteristic not found');
     }
 
-    // Listen for incoming Bluetooth packets
+    //listen for incoming Bluetooth packets
     _temperaturePacketSubscription =
         _temperatureCharacteristic!.onValueReceived.listen((bytes) {
 
-          // Decode and assemble the 128 sensor temperatures
+          //decode and assemble the 128 sensor temperatures
           List<double>? temperatures =
           _decoder.decodeTemperaturePacket(bytes);
 
-          // Only print when a complete frame is received
+          //only print when a complete frame is received
           if (temperatures != null) {
             debugPrint('Complete frame received: ${temperatures.length} sensors');
 
-            //stream controller
+            //publish decoded frame to all active subscribers
             if (!_temperatureController.isClosed) {
               _temperatureController.add(temperatures);
             }
           }
         });
 
-    // Enable notifications from ESP32
+    //enable notifications from ESP32
     await _temperatureCharacteristic!.setNotifyValue(true);
   }
 
 
   Future<void> disconnectFromThermspotDevice() async {
+    _connectedToBluetooth.value = false;
     await _temperaturePacketSubscription?.cancel();
     _temperaturePacketSubscription = null;
 
@@ -145,6 +153,7 @@ class Esp32BleService {
     try{
       await disconnectFromThermspotDevice();
     } finally{
+      _connectedToBluetooth.dispose();
       await _temperatureController.close();
     }
   }

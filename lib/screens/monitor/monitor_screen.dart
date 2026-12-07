@@ -12,14 +12,10 @@ class MonitorScreen extends StatefulWidget {
   // Bluetooth service shared through MainNavigation.
   final Esp32BleService bleService;
 
-  // Shared Bluetooth connection status.
-  //final ValueNotifier<bool> connected;
-
   const MonitorScreen({
     super.key,
     required this.temperatureMaximumLimit,
     required this.bleService,
-    //required this.connected,
   });
 
   @override
@@ -89,9 +85,6 @@ class _MonitorScreenState extends State<MonitorScreen> {
 
       setState(() {
         _usingBluetooth = true;
-
-        // Notify Heatmap about the connection.
-        //widget.connected.value = true;
       });
 
     } catch (error) {
@@ -106,7 +99,6 @@ class _MonitorScreenState extends State<MonitorScreen> {
         setState(() {
           _usingBluetooth = false;
           _currentMeasurement = null;
-          //widget.connected.value = false;
         });
       }
 
@@ -130,7 +122,6 @@ class _MonitorScreenState extends State<MonitorScreen> {
 
     setState(() {
       _usingBluetooth = false;
-      //widget.connected.value = false;
       _historyOfRecentTemperatures.clear();
       _currentMeasurement = null;
     });
@@ -138,11 +129,9 @@ class _MonitorScreenState extends State<MonitorScreen> {
 
   @override
   void dispose() {
-    //cancel only own subscription
+    //cancel only monitor's subscription
     _bleSubscription?.cancel();
 
-    //dispose bluetooth resources
-    //_bleService.dispose();
     //mainNavigation disposes the shared Bluetooth service
     super.dispose();
   }
