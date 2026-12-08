@@ -207,9 +207,8 @@ class _MonitorScreenState extends State<MonitorScreen> {
             children: [
               Expanded(
                 child: _temperatureCard(
-                  'Average',
-                  measurement.reduce((a, b) => a + b) /
-                      measurement.length,
+                  'Minimum',
+                  measurement.reduce(min),
                 ),
               ),
               Expanded(
@@ -238,7 +237,7 @@ class _MonitorScreenState extends State<MonitorScreen> {
                 CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'Temperature history',
+                    'Maximum temperature history',
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.bold,

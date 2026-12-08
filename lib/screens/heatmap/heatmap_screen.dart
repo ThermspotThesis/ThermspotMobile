@@ -62,9 +62,12 @@ class HeatmapScreen extends StatelessWidget {
     final double? maximumTemperature =
     sensorTemperatures?.reduce(math.max);
 
-    final double? averageTemperature = sensorTemperatures == null ? null :
-        sensorTemperatures.reduce((a, b) => a + b) /
-            sensorTemperatures.length;
+    /*
+    thermspot does not need an average
+    * */
+    // final double? averageTemperature = sensorTemperatures == null ? null :
+    //     sensorTemperatures.reduce((a, b) => a + b) /
+    //         sensorTemperatures.length;
 
     // 2) hotspot and temperature difference
     final int? hottestSensorIndex = maximumTemperature == null ? null :sensorTemperatures?.indexOf(maximumTemperature);
@@ -137,7 +140,7 @@ class HeatmapScreen extends StatelessWidget {
           children: [
             _stat('Minimum', minimumTemperature),
             _stat('Maximum', maximumTemperature),
-            _stat('Average', averageTemperature),
+            //_stat('Average', averageTemperature),
           ],
         ),
 
