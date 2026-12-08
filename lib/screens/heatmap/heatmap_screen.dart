@@ -101,9 +101,10 @@ class HeatmapScreen extends StatelessWidget {
           aspectRatio: 1.0,
           child: CustomPaint(
             painter: HeatmapPainter(
-              sensorTemperatures,
-              scaleMinimum,
-              scaleMaximum,
+              sensorTemperatures: sensorTemperatures,
+              minScaleTemperature: scaleMinimum,
+              maxScaleTemperature: scaleMaximum,
+              hottestSensorIndex: hottestSensorIndex,
             ),
           ),
         ),
@@ -186,10 +187,15 @@ class HeatmapPainter extends CustomPainter {
   final double minScaleTemperature;
   final double maxScaleTemperature;
 
+  //
+  final int? hottestSensorIndex;
+
   // constructor
-  HeatmapPainter(this.sensorTemperatures,
-      this.minScaleTemperature,
-      this.maxScaleTemperature);
+  HeatmapPainter({
+  required this.sensorTemperatures,
+  required this.minScaleTemperature,
+  required this.maxScaleTemperature,
+  required this.hottestSensorIndex});
 
   // 2) colour palette
   //9 colours of heatmap temperatures, 8 intervals
@@ -317,6 +323,12 @@ class HeatmapPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final sensorPaint = Paint();
 
+    //highlighting the hottest sensor
+    final hotspotPaint = Paint();
+    hotspotPaint.color = Colors.black;
+    hotspotPaint.style = PaintingStyle.stroke;
+    hotspotPaint.strokeWidth = 2.0;
+
     //calc scale factor based on avaliable canvas dimenstions
     final double scale = (math.min(size.width, size.height) / viewSize);
 
@@ -358,12 +370,18 @@ class HeatmapPainter extends CustomPainter {
             sensorPaint.color = getTemperatureColor(temperature);
           }
 
-          //half the sensor size centers rectangle at
-          // calculated sensor coordinates
-          canvas.drawRect(Rect.fromLTWH(
+          final Rect sensorRectangle = Rect.fromLTWH(
+            //half the sensor size centers rectangle at
+            // calculated sensor coordinates
               sensorCenterX - sensorSize / 2, sensorCenterY - sensorSize / 2,
-              sensorSize, sensorSize),
-              sensorPaint);
+              sensorSize, sensorSize
+          );
+          //draw every sensor
+          canvas.drawRect(sensorRectangle, sensorPaint);
+          //highlight the hottest sensor
+          if(hottestSensorIndex == sensorIndex){
+              canvas.drawRect(sensorRectangle, hotspotPaint);
+          }
 
           // sensor numeration (testing)
           // drawSensorLabel(
@@ -410,9 +428,15 @@ class HeatmapPainter extends CustomPainter {
             sensorPaint.color = getTemperatureColor(temperature);
           }
 
-          canvas.drawRect(
-              Rect.fromLTWH(sensorCenterX - sensorSize /2, sensorCenterY - sensorSize/2, sensorSize, sensorSize),
-              sensorPaint);
+          final Rect sensorRectangle = Rect.fromLTWH(
+              sensorCenterX - sensorSize /2, sensorCenterY - sensorSize/2, sensorSize, sensorSize,
+          );
+          //draw every sensor
+          canvas.drawRect(sensorRectangle, sensorPaint);
+          //highlight the hottest sensor
+          if(hottestSensorIndex == sensorIndex){
+            canvas.drawRect(sensorRectangle, hotspotPaint);
+          }
 
           // sensor numeration (testing)
           // drawSensorLabel(
@@ -437,6 +461,7 @@ class HeatmapPainter extends CustomPainter {
     //repaint heatmap when temp of colour scale boundaries change
     return !listEquals(oldDelegate.sensorTemperatures, sensorTemperatures)
     || oldDelegate.minScaleTemperature != minScaleTemperature ||
-    oldDelegate.maxScaleTemperature != maxScaleTemperature;
+    oldDelegate.maxScaleTemperature != maxScaleTemperature ||
+    oldDelegate.hottestSensorIndex != hottestSensorIndex;
   }
 }
