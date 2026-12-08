@@ -290,35 +290,70 @@ class HeatmapPainter extends CustomPainter {
     return Color.lerp(temperatureColors[lowerIndex], temperatureColors[lowerIndex+ 1], interpolationFraction)!;
   }
 
-  //sensor label rendering
-  void drawSensorLabel(
+  //sensor label
+  void drawSensorNumber(
       Canvas canvas,
       int sensorID,
       double centerX,
       double centerY,
       ) {
+
+    //paint for sensor number outline
+    final outlinePaint = Paint();
+    outlinePaint.color = Colors.white;
+    outlinePaint.style = PaintingStyle.stroke;
+    outlinePaint.strokeWidth = 2.0;
+
+    final outlineTextPainter = TextPainter(
+      text: TextSpan(
+        text: sensorID.toString(),
+        style: TextStyle(
+          fontWeight: FontWeight.bold,
+          fontSize: 5,
+
+          //connect outlinePaint to TextStyle
+          foreground: outlinePaint,
+
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    );
+
+    //normal text painter
     final textPainter = TextPainter(
       text: TextSpan(
         text: sensorID.toString(),
         style: const TextStyle(
           color: Colors.black,
           fontSize: 5,
+          fontWeight: FontWeight.bold,
         ),
       ),
       textDirection: TextDirection.ltr,
     );
 
+    //layout both text painters
     textPainter.layout();
+    outlineTextPainter.layout();
 
-    textPainter.paint(
-      canvas,
-      Offset(
-        // Calculate X coordinate
-        centerX - textPainter.width / 2,
-        // Calculate Y coordinate
-        centerY - textPainter.height / 2,
-      ),
+    //calculaye centered text position
+    final textPosition = Offset(
+      //x position
+      centerX - textPainter.width / 2,
+      //y position
+      centerY - textPainter.height / 2,
     );
+
+    //draw sensor number
+
+    //outline
+    outlineTextPainter.paint(canvas, textPosition);
+    //normal text
+    textPainter.paint(canvas, textPosition);
+
+    //release resources
+    outlineTextPainter.dispose();
+    textPainter.dispose();
   }
 
   //6) canvas rendering
@@ -386,13 +421,13 @@ class HeatmapPainter extends CustomPainter {
               canvas.drawRect(sensorRectangle, hotspotPaint);
           }
 
-          // sensor numeration (testing)
-          // drawSensorLabel(
-          //   canvas,
-          //   sensorID,
-          //   sensorCenterX,
-          //   sensorCenterY,
-          // );
+          // sensor numeration
+          drawSensorNumber(
+            canvas,
+            sensorID,
+            sensorCenterX,
+            sensorCenterY,
+          );
         }
       }
     }
@@ -441,13 +476,20 @@ class HeatmapPainter extends CustomPainter {
             canvas.drawRect(sensorRectangle, hotspotPaint);
           }
 
-          // sensor numeration (testing)
-          // drawSensorLabel(
-          //   canvas,
-          //   sensorID,
-          //   sensorCenterX,
-          //   sensorCenterY,
-          // );
+          //draw sensor number
+          canvas.save();
+          canvas.translate(sensorCenterX, sensorCenterY);
+          canvas.rotate(-(math.pi / 4));
+
+          // sensor numeration
+          drawSensorNumber(
+            canvas,
+            sensorID,
+            0.0,
+            0.0,
+          );
+
+          canvas.restore();
         }
       }
       //restore individual group transformation
