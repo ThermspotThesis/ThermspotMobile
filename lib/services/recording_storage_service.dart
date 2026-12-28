@@ -90,4 +90,68 @@ class RecordingStorageService {
       await file.delete();
     }
   }
+
+  //change the name of a saved recording
+  Future<void> renameSavedRecording(File file, String newName) async{
+    final name = newName.trim();
+
+    if(name.isEmpty){
+      throw ArgumentError('Recording name cannot be empty');
+    }
+
+    //read existing recording
+    final recording = await readSavedRecording(file);
+
+    //create recording with new name and keep all other data
+    final updatedRecording = ThermalRecording(
+      name: name,
+      deviceName: recording.deviceName,
+      startedAt: recording.startedAt,
+      intervalInSeconds: recording.intervalInSeconds,
+      measurements: recording.measurements,
+    );
+
+    //update contents of the existing json file
+    final jsonData = jsonEncode(updatedRecording.convertToJson());
+
+    await file.writeAsString(jsonData, flush: true);
+  }
+
+  //create a valid file name for export
+  String _getSafeFileName(String name){
+    final safeName = name.trim().replaceAll(
+      RegExp(r'[<>:"/\\|?*\x00-\x1F]'),
+      '_',
+    );
+
+    if(safeName.isEmpty || safeName == '.' || safeName == '..'){
+      return 'recording.json';
+    }
+
+    if(safeName.toLowerCase().endsWith('.json')){
+      return safeName;
+    }
+
+    return '$safeName.json';
+  }
+
+//prepare a copy of the recording for export
+  Future<File> prepareRecordingForExport(File file) async{
+
+    final recording = await readSavedRecording(file);
+
+    final temporaryDirectory = await getTemporaryDirectory();
+
+    final exportDirectory = await temporaryDirectory.createTemp(
+      'thermspot_export_',
+    );
+
+    final fileName = _getSafeFileName(recording.name);
+
+    final exportedFile = await file.copy(
+      '${exportDirectory.path}/$fileName',
+    );
+
+    return exportedFile;
+  }
 }

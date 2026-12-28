@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../models/thermal_recording.dart';
 import '../../services/recording_service.dart';
@@ -313,6 +314,129 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
     }
   }
 
+  //change the name of a saved recording
+  Future<void> _renameRecording(SavedRecordingInfo recording) async{
+
+    String newName = recording.name;
+
+    //ask user for a new name
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Rename recording'),
+        content: TextFormField(
+          initialValue: recording.name,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Recording name',
+          ),
+          onChanged: (value){
+            newName = value;
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+
+    if(!mounted || confirmed != true) return;
+
+    //check new name
+    newName = newName.trim();
+
+    if(newName.isEmpty){
+      _showMessage('Recording name cannot be empty');
+      return;
+    }
+
+    if(newName == recording.name) return;
+
+    setState(() {
+      _isFileSaving = true;
+    });
+
+    try{
+      //update name in json file
+      await widget.storageService.renameSavedRecording(
+        recording.file, newName,
+      );
+
+      if(!mounted) return;
+
+      //update saved recordings list
+      await _loadLocallySavedRecordings();
+
+      if(!mounted) return;
+
+      _showMessage('Recording renamed');
+
+    } catch(error){
+      if(!mounted) return;
+
+      debugPrint('Could not rename recording: $error');
+      _showMessage('Could not rename recording');
+
+    } finally{
+      if(mounted){
+        setState(() {
+          _isFileSaving = false;
+        });
+      }
+    }
+  }
+
+  //export saved recording as a json file
+  Future<void> _exportRecording(SavedRecordingInfo recording) async{
+
+    if(_isFileSaving) return;
+
+    setState(() {
+      _isFileSaving = true;
+    });
+
+    try{
+
+      //prepare file with user defined name
+      final file = await widget.storageService
+          .prepareRecordingForExport(recording.file);
+
+      if(!mounted) return;
+
+      //get position for the share menu
+      final renderBox = context.findRenderObject() as RenderBox;
+
+      //open native sharing menu
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path)],
+          sharePositionOrigin:
+          renderBox.localToGlobal(Offset.zero) & renderBox.size,
+        ),
+      );
+
+    } catch(error){
+      if(!mounted) return;
+
+      debugPrint('Could not export recording: $error');
+      _showMessage('Could not export recording');
+
+    } finally{
+      if(mounted){
+        setState(() {
+          _isFileSaving = false;
+        });
+      }
+    }
+  }
+
   //display one saved recording
   Widget _buildRecordingTile(SavedRecordingInfo recording){
 
@@ -338,15 +462,35 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
       isThreeLine: date != null,
 
       //menu with actions for each recording
+      //menu with actions for each recording
       trailing: PopupMenuButton<String>(
-        enabled: !_isFileSaving && !_isFileLoading,
+        enabled: !_isFileSaving && !_isFileLoading &&
+            !widget.recordingService.isRecordingActive,
+
         onSelected: (action){
-          if(action == 'delete'){
+          if(action == 'rename'){
+            _renameRecording(recording);
+          }
+          else if(action == 'export'){
+            _exportRecording(recording);
+          }
+          else if(action == 'delete'){
             _deleteRecording(recording);
           }
         },
-        itemBuilder: (context) => const [
+
+        itemBuilder: (context) => [
           PopupMenuItem(
+            value: 'rename',
+            enabled: recording.startedAt != null,
+            child: const Text('Rename'),
+          ),
+          PopupMenuItem(
+            value: 'export',
+            enabled: recording.startedAt != null,
+            child: const Text('Export JSON'),
+          ),
+          const PopupMenuItem(
             value: 'delete',
             child: Text('Delete'),
           ),
