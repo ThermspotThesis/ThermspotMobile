@@ -9,6 +9,9 @@ import '../screens/settings/settings_screen.dart';
 import '../screens/heatmap/heatmap_screen.dart';
 import '../services/esp32_ble_service.dart';
 //import '../services/esp32_ble_service.dart';
+import '../services/recording_service.dart';
+import '../services/recording_storage_service.dart';
+import '../screens/recording/recordings_screen.dart';
 
 //stateful - smth can change while app is running
 //this case: selectedIndex and alarmThreshold
@@ -26,6 +29,9 @@ class _MainNavigationState extends State<MainNavigation> {
   //1 BLE connection shared by Monitor and Heatmap.
   final Esp32BleService bleService = Esp32BleService();
 
+  late final RecordingService recordingService;
+  final RecordingStorageService storageService = RecordingStorageService();
+
   //update alarm threshold used by monitor and settings
   void updateMaximumAllowedTemperature(double newValue) {
     setState(() {
@@ -35,8 +41,16 @@ class _MainNavigationState extends State<MainNavigation> {
 
   @override
   void dispose(){
+    recordingService.dispose();
     bleService.dispose();
     super.dispose();
+  }
+
+  @override
+  void initState(){
+    super.initState();
+
+    recordingService = RecordingService(bleService.temperatures);
   }
 
   @override
@@ -50,7 +64,12 @@ class _MainNavigationState extends State<MainNavigation> {
         temperatures: bleService.temperatures,
         isConnectedToBluetooth: bleService.isConnected,
       ),
-      const AiScreenPlaceholder(),
+
+      RecordingsScreen(
+          recordingService: recordingService,
+          storageService: storageService,
+          bleService: bleService
+      ),
 
       SettingsScreen(alarmThreshold: maximumAllowedTemperature,
         onThresholdChanged: updateMaximumAllowedTemperature,),
@@ -79,28 +98,15 @@ class _MainNavigationState extends State<MainNavigation> {
             label: 'Heatmap',
           ),
           NavigationDestination(
-            icon: Icon(Icons.auto_awesome),
-            label: 'AI',
+            icon: Icon(Icons.folder_outlined),
+            selectedIcon: Icon(Icons.folder),
+            label: 'Recordings',
           ),
           NavigationDestination(
             icon: Icon(Icons.tune),
             label: 'Settings',
           ),
         ],
-      ),
-    );
-  }
-}
-
-class AiScreenPlaceholder extends StatelessWidget {
-  const AiScreenPlaceholder({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('AI analysis')),
-      body: const Center(
-        child: Text('AI coming soon'),
       ),
     );
   }
