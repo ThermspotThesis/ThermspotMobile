@@ -23,12 +23,16 @@ class HeatmapScreen extends StatelessWidget {
       ),
 
       //listen to changes in BLE connection
-      body: ValueListenableBuilder<bool>(
+      // body: ValueListenableBuilder<bool>(
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: ValueListenableBuilder<bool>(
           valueListenable: isConnectedToBluetooth,
           builder: (context, connected, child){
         //when disconnected
             if(!connected){
-          return buildHeatmap(null);
+          //return buildHeatmap(null);
+              return const ThermalHeatmap(sensorTemperatures: null);
     }
       // Listen to incoming thermal measurement frames.
       return StreamBuilder<List<double>>(
@@ -40,20 +44,57 @@ class HeatmapScreen extends StatelessWidget {
           //wait until a complete frame is available
           if (sensorTemperatures == null ||
               sensorTemperatures.length != 128) {
-            return buildHeatmap(null);
+            //return buildHeatmap(null);
+            return const ThermalHeatmap(sensorTemperatures: null);
           }
 
           //display the heatmap using the received temperatures
-          return buildHeatmap(sensorTemperatures);
+          //return buildHeatmap(sensorTemperatures);
+          return ThermalHeatmap(sensorTemperatures: sensorTemperatures);
             },
           );
         },
       ),
+        ),
     );
   }
 
+  //build the heatmap using the latest temperature frame
+  //Widget buildHeatmap(List<double>? sensorTemperatures) {
+}
+
+//shared heatmap for live and saved measurements
+class ThermalHeatmap extends StatefulWidget {
+
+  final List<double>? sensorTemperatures;
+  final bool isRecordedData;
+
+  const ThermalHeatmap({
+    super.key,
+    required this.sensorTemperatures,
+    this.isRecordedData = false,
+  });
+
+  @override
+  State<ThermalHeatmap> createState() =>
+      _ThermalHeatmapState();
+}
+
+class _ThermalHeatmapState extends State<ThermalHeatmap>{
+
+  //temperature scale settings
+  bool _automaticScale = true;
+
+  //default manual temperature range
+  RangeValues _manualTemperatureRange =
+  const RangeValues(20, 200);
+
   // Build the heatmap using the latest temperature frame
-  Widget buildHeatmap(List<double>? sensorTemperatures) {
+  @override
+  Widget build(BuildContext context) {
+
+    final sensorTemperatures = widget.sensorTemperatures;
+    final isRecordedData = widget.isRecordedData;
 
     // 1) temperature statistics:
     final double? minimumTemperature =
@@ -77,16 +118,29 @@ class HeatmapScreen extends StatelessWidget {
     // 3) automatic colour scale
     //minimum scale range of 0.5 degree
     //protect from 0-division and small range
-    final double scaleMinimum = minimumTemperature ?? 0.0;
-    final double scaleMaximum = maximumTemperature == null ? 300 :
+    final double automaticScaleMinimum = minimumTemperature ?? 0.0;
+    final double automaticScaleMaximum = maximumTemperature == null ? 300 :
     math.max(
       maximumTemperature,
-      scaleMinimum + 0.5,
+      automaticScaleMinimum + 0.5,
     );
 
+//choose automatic or manual colour scale
+    final double scaleMinimum = _automaticScale ?
+    automaticScaleMinimum : _manualTemperatureRange.start;
+
+    final double scaleMaximum = _automaticScale ?
+    automaticScaleMaximum : _manualTemperatureRange.end;
+
     //heatmap user interface
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    // return ListView(
+    //   padding: const EdgeInsets.all(16),
+    //   children: [
+    //     const Text('Sensor heatmap'),
+
+    //heatmap user interface
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text('Sensor heatmap'),
 
@@ -94,10 +148,70 @@ class HeatmapScreen extends StatelessWidget {
 
         Text(
           sensorTemperatures == null ? 'Connect via Bluetooth' :
+              isRecordedData ? '128 sensors · Recorded data' :
             '128 sensors · Bluetooth data',
         ),
 
         const SizedBox(height: 20),
+
+        //choose temperature scale
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Automatic temperature scale'),
+          value: _automaticScale,
+          onChanged: (value){
+            setState(() {
+              _automaticScale = value;
+            });
+          },
+        ),
+
+//manual temperature range
+        if(!_automaticScale)...[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Min: ${_manualTemperatureRange.start.toStringAsFixed(0)}°C',
+              ),
+              Text(
+                'Max: ${_manualTemperatureRange.end.toStringAsFixed(0)}°C',
+              ),
+            ],
+          ),
+
+          RangeSlider(
+            min: 0,
+            max: 300,
+            divisions: 300,
+            values: _manualTemperatureRange,
+
+            labels: RangeLabels(
+              '${_manualTemperatureRange.start.toStringAsFixed(0)}°C',
+              '${_manualTemperatureRange.end.toStringAsFixed(0)}°C',
+            ),
+
+            onChanged: (values){
+
+              //protect from 0-division
+              if(values.end - values.start < 1) return;
+
+              setState(() {
+                _manualTemperatureRange = values;
+              });
+            },
+          ),
+
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('0°C'),
+              Text('300°C'),
+            ],
+          ),
+        ],
+
+        const SizedBox(height: 12),
 
         // Draw the sensor matrix.
         AspectRatio(

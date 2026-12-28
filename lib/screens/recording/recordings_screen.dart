@@ -6,6 +6,7 @@ import '../../models/thermal_recording.dart';
 import '../../services/recording_service.dart';
 import '../../services/recording_storage_service.dart';
 import '../../services/esp32_ble_service.dart';
+import 'recording_details_screen.dart';
 
 //info displayed in the saved recordings list
 class SavedRecordingInfo {
@@ -437,6 +438,36 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
     }
   }
 
+  //open saved recording
+  Future<void> _openRecording(SavedRecordingInfo recording) async{
+
+    try{
+
+      //read data from saved json file
+      final savedRecording =
+      await widget.storageService.readSavedRecording(recording.file);
+
+      if(!mounted) return;
+
+      //open recording details screen
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => RecordingDetailsScreen(
+            recording: savedRecording,
+          ),
+        ),
+      );
+
+    }catch(error){
+
+      if(!mounted) return;
+
+      debugPrint('Could not open recording: $error');
+      _showMessage('Could not open recording');
+    }
+  }
+
   //display one saved recording
   Widget _buildRecordingTile(SavedRecordingInfo recording){
 
@@ -452,6 +483,10 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
         '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(date))}';
 
     return ListTile(
+
+      onTap: _isFileSaving || _isFileLoading ?
+      null : () => _openRecording(recording),
+
       leading: const Icon(Icons.insert_drive_file_outlined),
       title: Text(recording.name),
       subtitle: Text(
