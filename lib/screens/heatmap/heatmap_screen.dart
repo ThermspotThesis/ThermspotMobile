@@ -6,14 +6,14 @@ import 'package:flutter/foundation.dart'; //comparing
 class HeatmapScreen extends StatelessWidget {
   //complete temperature frames
   final Stream<List<double>> temperatures;
+
   //bluetooth connection state
   final ValueListenable<bool> isConnectedToBluetooth;
 
   const HeatmapScreen({super.key,
-  required this.temperatures,
+    required this.temperatures,
     required
-  this.isConnectedToBluetooth}
-  );
+    this.isConnectedToBluetooth});
 
   @override
   Widget build(BuildContext context) {
@@ -24,27 +24,27 @@ class HeatmapScreen extends StatelessWidget {
 
       //listen to changes in BLE connection
       body: ValueListenableBuilder<bool>(
-          valueListenable: isConnectedToBluetooth,
-          builder: (context, connected, child){
-        //when disconnected
-            if(!connected){
-          return buildHeatmap(null);
-    }
-      // Listen to incoming thermal measurement frames.
-      return StreamBuilder<List<double>>(
-        stream: temperatures,
-        builder: (context, snapshot) {
-          //retrieve the latest received temperature frame
-          final sensorTemperatures = snapshot.data;
-
-          //wait until a complete frame is available
-          if (sensorTemperatures == null ||
-              sensorTemperatures.length != 128) {
-            return buildHeatmap(null);
+        valueListenable: isConnectedToBluetooth,
+        builder: (context, connected, child) {
+          //when disconnected
+          if (!connected) {
+            return _buildScrollableHeatmap(null);
           }
+          // Listen to incoming thermal measurement frames.
+          return StreamBuilder<List<double>>(
+            stream: temperatures,
+            builder: (context, snapshot) {
+              //retrieve the latest received temperature frame
+              final sensorTemperatures = snapshot.data;
 
-          //display the heatmap using the received temperatures
-          return buildHeatmap(sensorTemperatures);
+              //wait until a complete frame is available
+              if (sensorTemperatures == null ||
+                  sensorTemperatures.length != 128) {
+                return _buildScrollableHeatmap(null);
+              }
+
+              //display the heatmap using the received temperatures
+              return _buildScrollableHeatmap(sensorTemperatures);
             },
           );
         },
@@ -52,8 +52,46 @@ class HeatmapScreen extends StatelessWidget {
     );
   }
 
-  // Build the heatmap using the latest temperature frame
-  Widget buildHeatmap(List<double>? sensorTemperatures) {
+  //scroll live heatmap
+  Widget _buildScrollableHeatmap(List<double>? sensorTemperatures){
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children:[
+        ThermalHeatmap(
+            sensorTemperatures: sensorTemperatures
+        ),
+      ],
+    );
+  }
+}
+  //heatmap for live and SAVED temperatures
+  class ThermalHeatmap extends StatefulWidget {
+  final List<double>? sensorTemperatures;
+  final bool isDataRecorded;
+
+  const ThermalHeatmap({
+    super.key,
+    required this.sensorTemperatures,
+    this.isDataRecorded = false,
+  });
+
+  @override
+  State<ThermalHeatmap> createState() =>
+      _ThermalHeatmapState();
+  }
+
+  class _ThermalHeatmapState extends State<ThermalHeatmap>{
+  //temperature scale mode
+  bool _automaticScale = true;
+
+  //default manual temperature range
+  RangeValues _manualTemperatureRange = const RangeValues(20, 200);
+
+  //build heatmap using received temperatures
+  @override
+  Widget build(BuildContext context){
+    final sensorTemperatures = widget.sensorTemperatures;
+    final isDataRecorded = widget.isDataRecorded;
 
     // 1) temperature statistics:
     final double? minimumTemperature =
@@ -77,27 +115,72 @@ class HeatmapScreen extends StatelessWidget {
     // 3) automatic colour scale
     //minimum scale range of 0.5 degree
     //protect from 0-division and small range
-    final double scaleMinimum = minimumTemperature ?? 0.0;
-    final double scaleMaximum = maximumTemperature == null ? 300 :
+    //automatic colour scale
+    final double automaticScaleMinimum = minimumTemperature ?? 0.0;
+
+    final double automaticScaleMaximum = maximumTemperature == null ? 300 :
     math.max(
       maximumTemperature,
-      scaleMinimum + 0.5,
+      automaticScaleMinimum + 0.5,
     );
 
+//choose automatic or manual scale
+    final double scaleMinimum = _automaticScale ? automaticScaleMinimum : _manualTemperatureRange.start;
+
+    final double scaleMaximum = _automaticScale ? automaticScaleMaximum : _manualTemperatureRange.end;
+
     //heatmap user interface
-    return ListView(
-      padding: const EdgeInsets.all(16),
+    String heatmapDataSource;
+
+    if(isDataRecorded){ heatmapDataSource = '128 sensors · Recorded data'; }
+    else if(sensorTemperatures == null) { heatmapDataSource = 'Connect via Bluetooth'; }
+    else { heatmapDataSource = '128 sensors · Data from Bluetooth'; }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text('Sensor heatmap'),
 
         const SizedBox(height: 20),
 
-        Text(
-          sensorTemperatures == null ? 'Connect via Bluetooth' :
-            '128 sensors · Bluetooth data',
-        ),
+        Text(heatmapDataSource),
 
         const SizedBox(height: 20),
+
+        //change temperature scale mode, flutter widget
+        SwitchListTile(
+          title: const Text('Automatic temperature scale'),
+          value: _automaticScale,
+          onChanged: (value){
+            setState((){
+              _automaticScale = value;
+            });
+          },
+        ),
+
+        //manual temperature scale
+        if(!_automaticScale)
+          RangeSlider(
+            values: _manualTemperatureRange,
+            min: 0,
+            max: 300,
+            divisions: 300,
+            labels: RangeLabels(
+              '${_manualTemperatureRange.start.toStringAsFixed(0)}°C',
+              '${_manualTemperatureRange.end.toStringAsFixed(0)}°C',
+            ),
+            onChanged: (values){
+
+              //minimum temperature range of 1 degree
+              if(values.end - values.start < 1){
+                return;
+              }
+
+              setState((){
+                _manualTemperatureRange = values;
+              });
+            },
+          ),
 
         // Draw the sensor matrix.
         AspectRatio(

@@ -1,10 +1,13 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../models/thermal_recording.dart';
 import '../../services/recording_service.dart';
 import '../../services/recording_storage_service.dart';
 import '../../services/esp32_ble_service.dart';
+
+import 'recording_details_screen.dart'; //additional screen
 
 //info displayed in the saved recordings list
 class SavedRecordingInfo {
@@ -193,7 +196,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
 
     //set interval and start recording
     widget.recordingService.updateRecordingInterval(seconds);
-    widget.recordingService.startRecording(recordingName, 'Thermspot-Demo');
+    widget.recordingService.startRecording(recordingName, 'Thermspot-Demo', _stopRecording);
   }
 
   //stop recording and save collected measurements
@@ -313,6 +316,96 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
     }
   }
 
+//rename recording
+  Future<void> _renameRecording(SavedRecordingInfo recording) async{
+    String newName = recording.name;
+
+    //show dialog to change the name
+    final newRecordingName = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Rename recording'),
+        content: TextFormField(
+          initialValue: recording.name,
+          onChanged: (value){
+            newName = value;
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, newName),
+            child: const Text('Rename'),
+          ),
+        ],
+      ),
+    );
+
+    //if dialog was closed
+    if(!mounted || newRecordingName == null || _isFileSaving){
+      return;
+    }
+
+    try{
+      //change name in saved json
+      await widget.storageService.renameTheSavedRecording(
+          recording.file, newRecordingName
+      );
+      //reload saved recordings
+      await _loadLocallySavedRecordings();
+
+      if(!mounted){return;}
+      _showMessage('Recording renamed');
+    }
+    catch(error){
+      if(!mounted){return;}
+      _showMessage('Could not rename recording: $error');
+    }
+  }
+
+  //export saved recording
+  Future<void> _exportSavedRecording(SavedRecordingInfo recording) async{
+    try{
+      //json file for export
+      final exportFile = await widget.storageService.prepareJsonForExport(recording.file);
+
+      if(!mounted){return;}
+
+      //open share menu
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(exportFile.path)],
+        ),
+      );
+    }
+    catch(error){
+      if(!mounted) {return;}
+      _showMessage('Could not export recording');
+    }
+  }
+
+  //open saved recording
+  Future<void> _openSavedRecording(SavedRecordingInfo recording) async{
+    try{
+      //read saved recording from json
+      final savedRecording = await widget.storageService.readSavedRecording(recording.file);
+
+      if(!mounted){return;}
+
+      //open detailed recordings
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => RecordingDetailsScreen(recording: savedRecording),
+        ),
+      );
+
+    }
+    catch(error){
+      if(!mounted){return;}
+      _showMessage('Could not open recording');
+    }
+  }
+
   //display one saved recording
   Widget _buildRecordingTile(SavedRecordingInfo recording){
 
@@ -322,12 +415,15 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
     //built in flutter methods to format date and time
     final localizations = MaterialLocalizations.of(context);
 
-    final dateText = date == null
-        ? 'Unknown date'
+    final dateText = date == null ? 'Unknown date'
         : '${localizations.formatShortDate(date)} '
         '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(date))}';
 
+
     return ListTile(
+      onTap: (){
+        _openSavedRecording(recording);
+      },
       leading: const Icon(Icons.insert_drive_file_outlined),
       title: Text(recording.name),
       subtitle: Text(
@@ -339,16 +435,24 @@ class _RecordingsScreenState extends State<RecordingsScreen> {
 
       //menu with actions for each recording
       trailing: PopupMenuButton<String>(
-        enabled: !_isFileSaving && !_isFileLoading,
+        enabled: !_isFileSaving && !_isFileLoading && !widget.recordingService.isRecordingActive,
         onSelected: (action){
-          if(action == 'delete'){
-            _deleteRecording(recording);
-          }
+          if(action == 'delete'){ _deleteRecording(recording); }
+          if(action == 'rename'){ _renameRecording(recording); }
+          if(action == 'export') {_exportSavedRecording(recording);}
         },
         itemBuilder: (context) => const [
           PopupMenuItem(
+            value: 'rename',
+            child: Text('Rename'),
+          ),
+          PopupMenuItem(
             value: 'delete',
-            child: Text('Delete'),
+              child: Text('Delete'),
+          ),
+          PopupMenuItem(
+            value: 'export',
+            child: Text('Export JSON'),
           ),
         ],
       ),
