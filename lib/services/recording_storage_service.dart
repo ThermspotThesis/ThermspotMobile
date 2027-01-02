@@ -1,5 +1,6 @@
 import 'dart:io'; //work with files abd folders
 import 'dart:convert'; //json encoding and decoding
+import 'package:flutter/services.dart'; //to read files from assets
 
 import 'package:path_provider/path_provider.dart'; //path to application memory
 import '../models/thermal_recording.dart';
@@ -89,5 +90,88 @@ class RecordingStorageService {
     if(await file.exists()) {
       await file.delete();
     }
+  }
+
+//rename saved recording
+  Future<void> renameTheSavedRecording(File file, String newRecordingName) async{
+    //read saved recording
+    final oldRecording = await readSavedRecording(file);
+    String cleanRecordingName = newRecordingName.trim();
+
+    if(cleanRecordingName.toLowerCase().endsWith('.json')){
+      cleanRecordingName = cleanRecordingName.substring(
+          0, cleanRecordingName.length - 5
+      ).trim();
+    }
+
+    if(cleanRecordingName.isEmpty){
+      throw ArgumentError('Recording name cannot be empty');
+    }
+
+    //if contains invalid symbols
+    if(cleanRecordingName.contains(RegExp(r'[<>:"/\\|?*\x00-\x1F]'))){
+      throw ArgumentError('Recording name contains invalid symbols');
+    }
+
+    //new object
+    final ThermalRecording recording = ThermalRecording(
+      name: cleanRecordingName,
+      deviceName: oldRecording.deviceName,
+      startedAt: oldRecording.startedAt,
+      intervalInSeconds: oldRecording.intervalInSeconds,
+      measurements: oldRecording.measurements,
+    );
+
+    //convert new record to json
+    final record = recording.convertToJson();
+    final jsonData = jsonEncode(record);
+
+    //update saved file
+    await file.writeAsString(jsonData, flush: true);
+  }
+
+  //json file for export
+  Future<File> prepareJsonForExport(File file) async{
+    //read saved recording
+    final recording = await readSavedRecording(file);
+
+    //get temporary directory
+    final temporaryDirectory = await getTemporaryDirectory();
+
+    //no invalid symbols
+    final cleanName = recording.name.replaceAll(
+        RegExp(r'[<>:"/\\|?*\x00-\x1F]'), '_'
+    );
+
+    //prepare file name and path
+    final fileName = '$cleanName.json';
+    final newFilePath = '${temporaryDirectory.path}/$fileName';
+
+    //copy file to temporary directory
+    final exportedFile = await file.copy(newFilePath);
+    return exportedFile;
+  }
+
+  //import real experimental data from assets
+  Future<void> importExperimentalRecording() async{
+    final String experimentalJson = await rootBundle.loadString(
+        'assets/DTI_matrix_test_with_internal.json'
+    );
+
+    final Directory recordingsDirectory = await _getRecordingsDirectory();
+
+    final File experimentalFile = File(
+        '${recordingsDirectory.path}/DTI_matrix_test_with_internal.json'
+    );
+
+    if(await experimentalFile.exists()){
+      return;
+    }
+
+    if(!await canSaveRecording()){
+      throw Exception('Maximum number of recordings reached');
+    }
+
+    await experimentalFile.writeAsString(experimentalJson, flush: true);
   }
 }

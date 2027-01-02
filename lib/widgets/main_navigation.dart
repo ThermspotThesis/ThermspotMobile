@@ -1,14 +1,12 @@
-//file for switching between 4 screens
-//monitor, heatmap, AI and settings
+
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../screens/monitor/monitor_screen.dart';
-//import '../screens/ai/ai_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../screens/heatmap/heatmap_screen.dart';
 import '../services/esp32_ble_service.dart';
-//import '../services/esp32_ble_service.dart';
 import '../services/recording_service.dart';
 import '../services/recording_storage_service.dart';
 import '../screens/recording/recordings_screen.dart';
@@ -32,6 +30,10 @@ class _MainNavigationState extends State<MainNavigation> {
   late final RecordingService recordingService;
   final RecordingStorageService storageService = RecordingStorageService();
 
+  //local app settings
+  final SharedPreferencesAsync _thresholdPreferences = SharedPreferencesAsync();
+  bool _isThresholdStillLoading = true;
+
   //update alarm threshold used by monitor and settings
   void updateMaximumAllowedTemperature(double newValue) {
     setState(() {
@@ -51,6 +53,45 @@ class _MainNavigationState extends State<MainNavigation> {
     super.initState();
 
     recordingService = RecordingService(bleService.temperatures);
+    _loadAlarmThreshold();
+  }
+
+  //save previous alarm treshold
+  //setDouble from package shared_preferences with 2 arguments
+  Future<void> _saveAlarmThreshold(double treshold) async{
+    try{
+      await _thresholdPreferences.setDouble('alarmThreshold', treshold);
+    }catch(error){
+      debugPrint('Cannot save alarm threshold: $error');
+    }
+  }
+
+  //read saved threshold
+  Future<void> _loadAlarmThreshold() async{
+    try{
+      final double? savedThreshold =
+      await _thresholdPreferences.getDouble('alarmThreshold');
+
+      if(!mounted || savedThreshold == null){
+        return;
+      }
+
+      if(savedThreshold >= 0 && savedThreshold <= 300){
+        setState((){
+          maximumAllowedTemperature = savedThreshold;
+        });
+      }
+    }
+    catch(error){
+      debugPrint('Could not load alarm threshold: $error');
+    }
+    finally{
+      if(mounted){
+        setState((){
+          _isThresholdStillLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -72,7 +113,9 @@ class _MainNavigationState extends State<MainNavigation> {
       ),
 
       SettingsScreen(alarmThreshold: maximumAllowedTemperature,
-        onThresholdChanged: updateMaximumAllowedTemperature,),
+        onThresholdChanged: updateMaximumAllowedTemperature,
+      bleService: bleService, thresholdChangeEnd: _saveAlarmThreshold,
+      isThresholdLoading: _isThresholdStillLoading,),
     ];
 
     return Scaffold(

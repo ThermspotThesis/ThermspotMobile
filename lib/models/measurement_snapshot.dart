@@ -6,9 +6,12 @@ class MeasurementSnapshot {
 
   final List<double> temperatures; //[160.2, 160.1], for example
 
+  final double? internalTemperature;
+
   MeasurementSnapshot({
   required this.pastSeconds,
   required this.temperatures,
+    this.internalTemperature
   });
 
 
@@ -17,6 +20,7 @@ class MeasurementSnapshot {
     return {
       "pastSeconds": pastSeconds,
       "temperatures": temperatures,
+      "internalTemperature": internalTemperature,
     };
   }
 
@@ -30,6 +34,7 @@ class MeasurementSnapshot {
       pastSeconds: (json['pastSeconds'] as num).toDouble(),
       temperatures: (json['temperatures'] as List).
       map((value) => (value as num).toDouble()).toList(),
+      internalTemperature: (json['internalTemperature'] as num?)?.toDouble(), //convert to double if not null
     );
   }
 }

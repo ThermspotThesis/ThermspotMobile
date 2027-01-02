@@ -17,6 +17,8 @@ import '../models/thermal_recording.dart';
 class RecordingService extends ChangeNotifier{
   //recording state
   Timer? _recordingTimer;
+  Timer? _limitTimer;
+  static const int maximumRecordingHours = 24;
   bool _isRecordingActive = false;
   DateTime? _startedAt; //recording start time
   int _recordingInterval = 2; //default: 2 sec
@@ -79,7 +81,7 @@ class RecordingService extends ChangeNotifier{
   }
 
   //start new temp recording
-  void startRecording(String name, String deviceName){
+  void startRecording(String name, String deviceName, VoidCallback stopAndSaveRecording){
     //dont start another recording if one is active
     if(_isRecordingActive == true){ return;}
 
@@ -106,6 +108,15 @@ class RecordingService extends ChangeNotifier{
       },
     );
 
+    //start maximum recording timer (24h)
+    _limitTimer = Timer(
+      //Duration(seconds: 10), //for testing the limit
+      Duration(hours: maximumRecordingHours),
+        (){
+          stopAndSaveRecording();
+        },
+    );
+
     //notify UI, method from ChangeNotifier
     notifyListeners();
   }
@@ -124,6 +135,8 @@ class RecordingService extends ChangeNotifier{
     //calculated passed time in seconds, the built in method from stop watch
     //divide by 1000 to get seconds with coma
     final double pastSeconds = _recordingStopwatch.elapsedMilliseconds/1000;
+    //dont save after 24h
+    if(pastSeconds>= maximumRecordingHours *60*60){ return; }
 
     final measurement = MeasurementSnapshot(pastSeconds: pastSeconds,
         temperatures: List<double>.of(_latestReceivedTemperatures!),
@@ -142,6 +155,10 @@ class RecordingService extends ChangeNotifier{
     //stop timer
     _recordingTimer?.cancel();
     _recordingTimer = null;
+
+    //stop limit timer
+    _limitTimer?.cancel();
+    _limitTimer = null;
 
     //stop watch
     _recordingStopwatch.stop();
@@ -177,6 +194,7 @@ class RecordingService extends ChangeNotifier{
     _recordingTimer?.cancel();
     _temperatureSubscription?.cancel();
     _recordingStopwatch.stop();
+    _recordingStopwatch.stop(); //cancel 24h limit timer
 
     super.dispose();
   }

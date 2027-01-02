@@ -42,6 +42,8 @@ class _RecordingDetailsScreenState
     //get selected
     final selectedMeasurement = savedMeasurements[_selectedMeasurementIndex];
 
+    final double? internalTemperature = selectedMeasurement.internalTemperature;
+
     //show recording info and heatmap
     return Scaffold(
       appBar: AppBar(
@@ -55,6 +57,11 @@ class _RecordingDetailsScreenState
           Text('Number of measurements: ${savedMeasurements.length}'),
           Text('Measurement: ${_selectedMeasurementIndex + 1} / ${savedMeasurements.length}'),
           Text('Past time: ${selectedMeasurement.pastSeconds.toStringAsFixed(2)} s'),
+          Text(
+            internalTemperature == null
+                ? 'Internal temperature: N/A'
+                : 'Internal temperature: ${internalTemperature.toStringAsFixed(1)} °C',
+          ),
 
           //select saved measurement
           if(savedMeasurements.length > 1)
