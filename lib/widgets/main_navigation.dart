@@ -1,14 +1,15 @@
-//file for switching between 4 screens
-//monitor, heatmap, AI and settings
+
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../screens/monitor/monitor_screen.dart';
-//import '../screens/ai/ai_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../screens/heatmap/heatmap_screen.dart';
 import '../services/esp32_ble_service.dart';
-//import '../services/esp32_ble_service.dart';
+import '../services/recording_service.dart';
+import '../services/recording_storage_service.dart';
+import '../screens/recording/recordings_screen.dart';
 
 //stateful - smth can change while app is running
 //this case: selectedIndex and alarmThreshold
@@ -26,6 +27,13 @@ class _MainNavigationState extends State<MainNavigation> {
   //1 BLE connection shared by Monitor and Heatmap.
   final Esp32BleService bleService = Esp32BleService();
 
+  late final RecordingService recordingService;
+  final RecordingStorageService storageService = RecordingStorageService();
+
+  //local app settings
+  final SharedPreferencesAsync _thresholdPreferences = SharedPreferencesAsync();
+  bool _isThresholdStillLoading = true;
+
   //update alarm threshold used by monitor and settings
   void updateMaximumAllowedTemperature(double newValue) {
     setState(() {
@@ -35,8 +43,55 @@ class _MainNavigationState extends State<MainNavigation> {
 
   @override
   void dispose(){
+    recordingService.dispose();
     bleService.dispose();
     super.dispose();
+  }
+
+  @override
+  void initState(){
+    super.initState();
+
+    recordingService = RecordingService(bleService.temperatures);
+    _loadAlarmThreshold();
+  }
+
+  //save previous alarm treshold
+  //setDouble from package shared_preferences with 2 arguments
+  Future<void> _saveAlarmThreshold(double treshold) async{
+    try{
+      await _thresholdPreferences.setDouble('alarmThreshold', treshold);
+    }catch(error){
+      debugPrint('Cannot save alarm threshold: $error');
+    }
+  }
+
+  //read saved threshold
+  Future<void> _loadAlarmThreshold() async{
+    try{
+      final double? savedThreshold =
+      await _thresholdPreferences.getDouble('alarmThreshold');
+
+      if(!mounted || savedThreshold == null){
+        return;
+      }
+
+      if(savedThreshold >= 0 && savedThreshold <= 300){
+        setState((){
+          maximumAllowedTemperature = savedThreshold;
+        });
+      }
+    }
+    catch(error){
+      debugPrint('Could not load alarm threshold: $error');
+    }
+    finally{
+      if(mounted){
+        setState((){
+          _isThresholdStillLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -50,10 +105,17 @@ class _MainNavigationState extends State<MainNavigation> {
         temperatures: bleService.temperatures,
         isConnectedToBluetooth: bleService.isConnected,
       ),
-      const AiScreenPlaceholder(),
+
+      RecordingsScreen(
+          recordingService: recordingService,
+          storageService: storageService,
+          bleService: bleService
+      ),
 
       SettingsScreen(alarmThreshold: maximumAllowedTemperature,
-        onThresholdChanged: updateMaximumAllowedTemperature,),
+        onThresholdChanged: updateMaximumAllowedTemperature,
+      bleService: bleService, thresholdChangeEnd: _saveAlarmThreshold,
+      isThresholdLoading: _isThresholdStillLoading,),
     ];
 
     return Scaffold(
@@ -79,28 +141,15 @@ class _MainNavigationState extends State<MainNavigation> {
             label: 'Heatmap',
           ),
           NavigationDestination(
-            icon: Icon(Icons.auto_awesome),
-            label: 'AI',
+            icon: Icon(Icons.folder_outlined),
+            selectedIcon: Icon(Icons.folder),
+            label: 'Recordings',
           ),
           NavigationDestination(
             icon: Icon(Icons.tune),
             label: 'Settings',
           ),
         ],
-      ),
-    );
-  }
-}
-
-class AiScreenPlaceholder extends StatelessWidget {
-  const AiScreenPlaceholder({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('AI analysis')),
-      body: const Center(
-        child: Text('AI coming soon'),
       ),
     );
   }

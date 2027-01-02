@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+#Thermspot experimental data
+/assets/DTI_matrix_test_with_internal.json
